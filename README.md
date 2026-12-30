@@ -12,13 +12,13 @@
 - **全维度拼音检索**：支持中文姓名、全拼、拼音首字母（如 `lxm`、`zs`）、英文名、邮箱以及 `#群名` 筛选，同时覆盖内部同事、外部联系人与群聊。
 - **人 + 群按真实活跃时间统一混排**：本地缓存瞬时渲染，后台每 45 秒静默增量刷新近期活跃会话与最新一条消息预览（自动识别文本、`[图片]`、`[卡片]`、`[链接]`、`[文件]` 等），内置缓存上限自动裁剪。
 - **一键粘贴规范引用**：选中目标按 `Enter` 直接粘贴到原应用光标处（独立窗口自动降级为复制），默认格式：
-  - 联系人：`@[张三](feishu:user/ou_xxxxxx)`
-  - 群聊：`@[项目对接群](feishu:chat/oc_xxxxxx)`
-  - 可在设置页切换为 `@Markdown` / `纯 URI` / `名称+URI` / `原始 ID`，并自定义回车动作。
+  - 联系人：`[张三](feishu:user/ou_xxxxxx)`
+  - 群聊：`[项目对接群](feishu:chat/oc_xxxxxx)`
+  - 可在设置页切换为 `Markdown` / `纯 URI` / `名称+URI` / `原始 ID`，并自定义回车动作。
 - **右侧会话速览**：支持按需读取最近消息与查看群成员，无需切换飞书客户端。
 
 ### 2. 走 uTools 内置 MCP，零改造接入任意 AI Agent
-- 通过 `plugin.json` 声明并通过 `utools.registerTool()` 注册 7 个标准 MCP 工具，由 uTools 本地 MCP Server 统一托管，无需插件自建端口或常驻守护进程。
+- 通过 `plugin.json` 声明并通过 `utools.registerTool()` 注册 8 个标准 MCP 工具，由 uTools 本地 MCP Server 统一托管，无需插件自建端口或常驻守护进程。
 - 以当前授权的**个人飞书身份**（`lark-cli --as user`）读写消息，无需自建企业机器人或管理 AppSecret。
 - 默认发送纯文本；当你在 Agent 中要求发送飞书卡片时，Agent 可直接构造**飞书卡片 JSON 2.0** 传入 `card` 参数发送。
 
@@ -39,7 +39,7 @@ npm install -g @larksuite/cli
 lark-cli config init --new
 ```
 
-> 个人授权可在终端运行 `lark-cli auth login --domain im,contact --scope im:message.send_as_user`，也可安装插件后在「飞书设置 → 一键授权 / 扫码登录」中完成。
+> 个人授权可在终端运行 `lark-cli auth login --domain im,contact --scope "im:message.send_as_user im:message:recall"`，也可安装插件后在「飞书设置 → 一键授权 / 扫码登录」中完成。
 
 ---
 
@@ -81,9 +81,10 @@ npm install
 ```
 
 3. 在 uTools 中呼出 `飞书联系人`（或 `larkcontact`），搜索并回车粘贴联系人/群组引用到 Agent 输入框，直接用自然语言交互：
-   - `给 @[张三](feishu:user/ou_xxx) 发个消息，说下午三点评审`
-   - `看看 @[项目对接群](feishu:chat/oc_xxx) 最近聊了什么，帮我总结要点`
-   - `把今天的发布进展做成飞书卡片发到 @[项目对接群](feishu:chat/oc_xxx)`
+   - `给 [张三](feishu:user/ou_xxx) 发个消息，说下午三点评审`
+   - `看看 [项目对接群](feishu:chat/oc_xxx) 最近聊了什么，帮我总结要点`
+   - `把今天的发布进展做成飞书卡片发到 [项目对接群](feishu:chat/oc_xxx)`
+   - `把刚才发错的那条消息撤回`
 
 > **提示**：如果本机同时安装了飞书官方的 `lark-im` CLI Skill，建议在 Agent 规则或自定义 Skill 中声明「涉及 `feishu:user/...` / `feishu:chat/...` 引用或常规收发消息时优先调用 `utools` MCP 下的 `feishu_*` 工具」，避免被 CLI Skill 抢占路由。
 
@@ -106,13 +107,14 @@ npm install
 
 ## MCP 工具一览
 
-uTools 会为每个插件工具自动加上应用前缀（例如 `utools_app_<id>_<tool_name>`），本插件提供以下 7 个工具：
+uTools 会为每个插件工具自动加上应用前缀（例如 `utools_app_<id>_<tool_name>`），本插件提供以下 8 个工具：
 
 | 工具名 | 用途 |
 | :--- | :--- |
 | `feishu_find_contact` | 按姓名、全拼、首字母、邮箱或 `#群名` 混合搜索联系人与群聊 |
-| `feishu_read_conversation` | 以个人身份读取私聊或群聊最近历史消息 |
+| `feishu_read_conversation` | 以个人身份读取私聊或群聊最近历史消息（含 `message_id`） |
 | `feishu_send_message` | 以个人身份发送纯文本或自定义飞书卡片 JSON 2.0 |
+| `feishu_recall_message` | 以个人身份撤回指定 `message_id` 的飞书消息 |
 | `feishu_list_chat_members` | 列出群聊成员并写入本地缓存 |
 | `feishu_auth_status` | 检查 `lark-cli` 安装、登录态、缺失权限与本地缓存数 |
 | `feishu_authorize` | 发起 Device Flow 个人授权，返回授权链接、确认码与二维码 |
@@ -134,7 +136,7 @@ uTools 会为每个插件工具自动加上应用前缀（例如 `utools_app_<id
 
 ```text
 .
-├── plugin.json        # uTools 插件清单（功能入口与 7 个 MCP Tool Schema）
+├── plugin.json        # uTools 插件清单（功能入口与 8 个 MCP Tool Schema）
 ├── preload.js         # CommonJS 桥接层与 utools.registerTool 注册
 ├── index.html         # 主界面与设置页结构
 ├── styles.css         # 亮/暗色自适应样式

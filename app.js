@@ -146,7 +146,7 @@
         return "原始 ID";
       case "markdown":
       default:
-        return "@Markdown";
+        return "Markdown";
     }
   }
 
@@ -665,7 +665,7 @@
     if (a.missing_scopes && a.missing_scopes.length > 0) {
       els.setAuthBadge.className = "badge badge-warn";
       els.setAuthBadge.textContent = "待补齐权限";
-      els.setMissingScopes.textContent = `缺少权限：${a.missing_scopes.join(", ")}（发送个人飞书消息必须授予 im:message.send_as_user）`;
+      els.setMissingScopes.textContent = `缺少权限：${a.missing_scopes.join(", ")}（发送/撤回个人飞书消息需授予 im:message.send_as_user、im:message:recall）`;
       els.setMissingScopes.classList.remove("hidden");
       els.btnSetAuth.textContent = "一键补齐权限";
     } else {

@@ -17,6 +17,7 @@ const {
 } = require("../lib/store");
 const { HubService } = require("../lib/service");
 const { createToolHandlers, registerMcpTools } = require("../lib/tools");
+const { LarkBackend, formatMessageItems } = require("../lib/feishu");
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "utools-lark-hub-test-"));
@@ -54,6 +55,14 @@ test("store: parses canonical URIs, markdown mentions, labeled refs, and legacy 
   assert.deepEqual(parseRef("[李小明](feishu://conversation/ou_me/ou_123)"), {
     kind: "person",
     id: "ou_123",
+  });
+  assert.deepEqual(parseRef("[李小明](feishu:user/ou_123)"), {
+    kind: "person",
+    id: "ou_123",
+  });
+  assert.deepEqual(parseRef("[项目群](feishu:chat/oc_456)"), {
+    kind: "chat",
+    id: "oc_456",
   });
   assert.deepEqual(parseRef("项目群 (feishu://conversation/ou_me/oc_456)"), {
     kind: "chat",
@@ -254,6 +263,7 @@ test("plugin.json matches registered MCP tools and valid plugin structure", () =
 test("MCP tool handlers: copy reference roundtrip, read conversation, and send plain/card messages", async () => {
   const dir = makeTempDir();
   const sentCalls = [];
+  const recalledIds = [];
   const mockBackend = {
     findLarkCli: () => "/mock/lark-cli",
     authStatus: async () => ({
@@ -336,6 +346,19 @@ test("MCP tool handlers: copy reference roundtrip, read conversation, and send p
     readConversation: async (_cfg, target) => ({
       target,
       count: 1,
+      messages: [
+        {
+          message_id: "om_hist_1",
+          sender: "张三",
+          sender_id: "ou_zs",
+          is_self: false,
+          msg_type: "text",
+          create_time: 1_700_000_000_000,
+          time: "12-30 12:00",
+          text: "下午三点评审",
+          deleted: false,
+        },
+      ],
       transcript: "[12-30 12:00] 张三: 下午三点评审",
       truncated: false,
       resolved_chat_id: "oc_p2p_zs",
@@ -350,6 +373,10 @@ test("MCP tool handlers: copy reference roundtrip, read conversation, and send p
         chat_id: target.kind === "chat" ? target.id : "oc_p2p_zs",
         format,
       };
+    },
+    recallMessage: async (_cfg, messageId) => {
+      recalledIds.push(messageId);
+      return { message_id: messageId };
     },
   };
 
@@ -375,11 +402,13 @@ test("MCP tool handlers: copy reference roundtrip, read conversation, and send p
     const local = svc.localCandidates("zs", "all", 10);
     assert.equal(local.length, 1);
     const copiedRef = svc.formatReference(local[0], "markdown");
-    assert.equal(copiedRef, "@[张三](feishu:user/ou_zs)");
+    assert.equal(copiedRef, "[张三](feishu:user/ou_zs)");
 
     const conv = await tools.feishu_read_conversation({ target: copiedRef, limit: 10 });
     assert.equal(conv.count, 1);
     assert.equal(conv.uri, "feishu:user/ou_zs");
+    assert.equal(conv.messages.length, 1);
+    assert.equal(conv.messages[0].message_id, "om_hist_1");
 
     // 3. Send plain text via copied markdown reference
     const sentText = await tools.feishu_send_message({
@@ -392,8 +421,24 @@ test("MCP tool handlers: copy reference roundtrip, read conversation, and send p
     assert.equal(sentCalls[0].target.id, "ou_zs");
     assert.equal(sentCalls[0].text, "收到，三点准时参加");
 
+    // 3b. Recall sent message & reject invalid message_id
+    const recalled = await tools.feishu_recall_message({
+      message_id: sentText.message_id,
+    });
+    assert.equal(recalled.ok, true);
+    assert.equal(recalled.message_id, "om_1");
+    assert.deepEqual(recalledIds, ["om_1"]);
+    await assert.rejects(
+      () => tools.feishu_recall_message({ message_id: "oc_not_a_msg" }),
+      /无效的 message_id/
+    );
+    await assert.rejects(
+      () => tools.feishu_recall_message({ message_id: "  " }),
+      /不能为空/
+    );
+
     // 4. Send Feishu Card JSON 2.0 to group (auto-adds schema: "2.0")
-    const groupRef = "@[项目对接群](feishu:chat/oc_grp_1)";
+    const groupRef = "[项目对接群](feishu:chat/oc_grp_1)";
     const sentCard = await tools.feishu_send_message({
       target: groupRef,
       card: {
@@ -424,4 +469,49 @@ test("MCP tool handlers: copy reference roundtrip, read conversation, and send p
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("feishu backend: recallMessage invokes lark-cli im messages delete --as user --yes and formatMessageItems exposes message_id", async () => {
+  const calls = [];
+  const backend = new LarkBackend();
+  backend.runCli = async (_cfg, args) => {
+    calls.push(args);
+    return { ok: true };
+  };
+
+  const res = await backend.recallMessage({}, "om_abc123");
+  assert.deepEqual(res, { message_id: "om_abc123" });
+  assert.deepEqual(calls[0], [
+    "im",
+    "messages",
+    "delete",
+    "--message-id",
+    "om_abc123",
+    "--as",
+    "user",
+    "--yes",
+    "--format",
+    "json",
+  ]);
+
+  const formatted = formatMessageItems(
+    [
+      {
+        message_id: "om_self_1",
+        msg_type: "text",
+        create_time: "1700000000000",
+        sender: { id: "ou_me", sender_type: "user" },
+        body: { content: JSON.stringify({ text: "发错了" }) },
+        deleted: false,
+      },
+    ],
+    new Map([["ou_other", "欧阳涛"]]),
+    "ou_me"
+  );
+  assert.equal(formatted.length, 1);
+  assert.equal(formatted[0].message_id, "om_self_1");
+  assert.equal(formatted[0].sender, "我");
+  assert.equal(formatted[0].is_self, true);
+  assert.equal(formatted[0].text, "发错了");
+  assert.equal(formatted[0].deleted, false);
 });

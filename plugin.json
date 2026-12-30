@@ -45,14 +45,14 @@
       }
     },
     "feishu_read_conversation": {
-      "description": "以当前授权的个人飞书身份读取私聊或群聊的最近历史消息。支持直接传入从 uTools 复制的规范引用（@[名称](feishu:user/ou_...)、@[群名](feishu:chat/oc_...)、feishu:user/ou_...、feishu:chat/oc_...、feishu://conversation/...）、原始 open_id/chat_id 或无歧义名称。总结或回答聊天内容前应先调用此工具。",
+      "description": "以当前授权的个人飞书身份读取私聊或群聊的最近历史消息。支持直接传入从 uTools 复制的规范引用（[名称](feishu:user/ou_...)、[群名](feishu:chat/oc_...)、feishu:user/ou_...、feishu:chat/oc_...、feishu://conversation/...）、原始 open_id/chat_id 或无歧义名称。返回格式化对话文本 transcript 以及包含每条消息 message_id 的 messages 列表。总结或回答聊天内容前应先调用此工具。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "target": {
             "type": "string",
-            "description": "目标会话引用（推荐传入规范 URI 或 @[名称](feishu://conversation/...)，也支持原始 open_id/chat_id 或无歧义姓名/群名）。"
+            "description": "目标会话引用（推荐传入规范 URI 或 [名称](feishu:user/ou_...) / [群名](feishu:chat/oc_...)，也支持原始 open_id/chat_id 或无歧义姓名/群名）。"
           },
           "limit": {
             "type": "integer",
@@ -70,20 +70,24 @@
           "uri": { "type": "string" },
           "count": { "type": "integer" },
           "truncated": { "type": "boolean" },
+          "messages": {
+            "type": "array",
+            "items": { "type": "object" }
+          },
           "transcript": { "type": "string" }
         },
         "required": ["target", "uri", "count", "truncated", "transcript"]
       }
     },
     "feishu_send_message": {
-      "description": "以当前授权的个人飞书身份（lark-cli --as user，需 im:message.send_as_user 权限）向私聊联系人或群聊发送消息。支持传入规范 URI 或 @[名称](feishu:user/...) / @[群名](feishu:chat/...)。默认发送纯文本（text）；需要发送飞书卡片时，可通过 card 传入合法的飞书卡片 JSON 2.0 对象，或传入 format='card' 与 text 发送极简 Markdown 卡片。仅在返回 message_id 时才视为发送成功。",
+      "description": "以当前授权的个人飞书身份（lark-cli --as user，需 im:message.send_as_user 权限）向私聊联系人或群聊发送消息。支持传入规范 URI 或 [名称](feishu:user/...) / [群名](feishu:chat/...)。默认发送纯文本（text）；需要发送飞书卡片时，可通过 card 传入合法的飞书卡片 JSON 2.0 对象，或传入 format='card' 与 text 发送极简 Markdown 卡片。仅在返回 message_id 时才视为发送成功。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "target": {
             "type": "string",
-            "description": "目标会话引用（规范 URI、@[名称](feishu://conversation/...)、feishu:user/ou_...、feishu:chat/oc_...、原始 ID 或无歧义名称）。"
+            "description": "目标会话引用（规范 URI、[名称](feishu:user/ou_...)、[群名](feishu:chat/oc_...)、原始 ID 或无歧义名称）。"
           },
           "text": {
             "type": "string",
@@ -116,6 +120,29 @@
         "required": ["ok", "target", "uri", "format", "chat_id", "summary"]
       }
     },
+    "feishu_recall_message": {
+      "description": "以当前授权的个人飞书身份（lark-cli --as user，需 im:message:recall 权限）撤回指定的飞书消息。撤回不可逆，调用前请确保已获用户明确确认。message_id 可来自 feishu_send_message 的返回值或 feishu_read_conversation 返回的 messages 列表。普通成员仅可撤回本人时限内发送的消息，群主/群管理员可撤回群内成员消息。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "待撤回的消息 ID（om_ 开头，可从 feishu_send_message 或 feishu_read_conversation 的 messages 字段获取）。"
+          }
+        },
+        "required": ["message_id"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "message_id": { "type": "string" },
+          "summary": { "type": "string" }
+        },
+        "required": ["ok", "message_id", "summary"]
+      }
+    },
     "feishu_list_chat_members": {
       "description": "列出指定飞书群聊的成员列表，并将成员信息写入本地缓存以便后续检索。",
       "inputSchema": {
@@ -124,7 +151,7 @@
         "properties": {
           "target": {
             "type": "string",
-            "description": "群聊引用（feishu://conversation/.../oc_...、@[群名](feishu://...)、feishu:chat/oc_...、原始 chat_id 或群名）。"
+            "description": "群聊引用（[群名](feishu:chat/oc_...)、feishu:chat/oc_...、feishu://conversation/.../oc_...、原始 chat_id 或群名）。"
           }
         },
         "required": ["target"]
@@ -143,7 +170,7 @@
       }
     },
     "feishu_auth_status": {
-      "description": "检查本机 lark-cli 安装状态、飞书个人授权状态、缺失权限（含 im:message.send_as_user）及本地缓存的联系人与群组数量。",
+      "description": "检查本机 lark-cli 安装状态、飞书个人授权状态、缺失权限（含 im:message.send_as_user、im:message:recall）及本地缓存的联系人与群组数量。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false
