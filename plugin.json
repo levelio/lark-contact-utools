@@ -1,0 +1,214 @@
+{
+  "main": "index.html",
+  "logo": "logo.png",
+  "preload": "preload.js",
+  "features": [
+    {
+      "code": "feishu-contacts",
+      "description": "搜索并复制飞书联系人或群组引用",
+      "cmds": ["飞书联系人", "larkcontact"]
+    },
+    {
+      "code": "feishu-settings",
+      "description": "飞书个人授权与同步设置",
+      "cmds": ["飞书设置"]
+    }
+  ],
+  "tools": {
+    "feishu_find_contact": {
+      "description": "按中文姓名、全拼、拼音首字母（如 lxx、zs）、邮箱或 #群名 搜索飞书联系人（含内部同事与外部联系人）和群聊。查询为空时按真实活跃时间倒序返回最近联系人与群聊，返回结果包含唯一规范 URI（feishu:user/<open_id> 或 feishu:chat/<chat_id>）。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "搜索关键词（中文名、全拼、首字母、邮箱、#群名）；为空字符串时返回最近活跃的联系人与群聊。"
+          },
+          "include_chats": {
+            "type": "boolean",
+            "description": "是否包含群聊，默认为 true。"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "type": "object" }
+          },
+          "count": { "type": "integer" },
+          "summary": { "type": "string" }
+        },
+        "required": ["items", "count", "summary"]
+      }
+    },
+    "feishu_read_conversation": {
+      "description": "以当前授权的个人飞书身份读取私聊或群聊的最近历史消息。支持直接传入从 uTools 复制的规范引用（@[名称](feishu:user/ou_...)、@[群名](feishu:chat/oc_...)、feishu:user/ou_...、feishu:chat/oc_...、feishu://conversation/...）、原始 open_id/chat_id 或无歧义名称。总结或回答聊天内容前应先调用此工具。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "目标会话引用（推荐传入规范 URI 或 @[名称](feishu://conversation/...)，也支持原始 open_id/chat_id 或无歧义姓名/群名）。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "读取最近消息条数，默认使用插件设置值，最大 100。"
+          }
+        },
+        "required": ["target"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "object" },
+          "uri": { "type": "string" },
+          "count": { "type": "integer" },
+          "truncated": { "type": "boolean" },
+          "transcript": { "type": "string" }
+        },
+        "required": ["target", "uri", "count", "truncated", "transcript"]
+      }
+    },
+    "feishu_send_message": {
+      "description": "以当前授权的个人飞书身份（lark-cli --as user，需 im:message.send_as_user 权限）向私聊联系人或群聊发送消息。支持传入规范 URI 或 @[名称](feishu:user/...) / @[群名](feishu:chat/...)。默认发送纯文本（text）；需要发送飞书卡片时，可通过 card 传入合法的飞书卡片 JSON 2.0 对象，或传入 format='card' 与 text 发送极简 Markdown 卡片。仅在返回 message_id 时才视为发送成功。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "目标会话引用（规范 URI、@[名称](feishu://conversation/...)、feishu:user/ou_...、feishu:chat/oc_...、原始 ID 或无歧义名称）。"
+          },
+          "text": {
+            "type": "string",
+            "description": "纯文本消息内容（或当 format='card' 且未传 card 时的 Markdown 卡片正文）。传入 card 时可选。"
+          },
+          "card": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "可选的自定义飞书卡片 JSON 2.0 对象（schema: '2.0'，可含 header、body.elements、markdown、hr、column_set、table 等）。传入后自动以卡片形式发送。"
+          },
+          "format": {
+            "type": "string",
+            "enum": ["text", "card"],
+            "description": "发送形式，默认为 text；仅当需要发送极简 Markdown 卡片时传入 card。"
+          }
+        },
+        "required": ["target"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "target": { "type": "object" },
+          "uri": { "type": "string" },
+          "format": { "type": "string" },
+          "message_id": { "type": ["string", "null"] },
+          "chat_id": { "type": "string" },
+          "summary": { "type": "string" }
+        },
+        "required": ["ok", "target", "uri", "format", "chat_id", "summary"]
+      }
+    },
+    "feishu_list_chat_members": {
+      "description": "列出指定飞书群聊的成员列表，并将成员信息写入本地缓存以便后续检索。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "群聊引用（feishu://conversation/.../oc_...、@[群名](feishu://...)、feishu:chat/oc_...、原始 chat_id 或群名）。"
+          }
+        },
+        "required": ["target"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "chat": { "type": "object" },
+          "count": { "type": "integer" },
+          "members": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        },
+        "required": ["chat", "count", "members"]
+      }
+    },
+    "feishu_auth_status": {
+      "description": "检查本机 lark-cli 安装状态、飞书个人授权状态、缺失权限（含 im:message.send_as_user）及本地缓存的联系人与群组数量。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cli_installed": { "type": "boolean" },
+          "cli_path": { "type": ["string", "null"] },
+          "configured": { "type": "boolean" },
+          "authorized": { "type": "boolean" },
+          "user_name": { "type": ["string", "null"] },
+          "user_open_id": { "type": ["string", "null"] },
+          "missing_scopes": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "error": { "type": ["string", "null"] },
+          "cached_people": { "type": "integer" },
+          "cached_chats": { "type": "integer" }
+        },
+        "required": ["cli_installed", "authorized", "missing_scopes", "cached_people", "cached_chats"]
+      }
+    },
+    "feishu_authorize": {
+      "description": "通过 lark-cli 发起飞书个人 Device Flow 授权，自动打开授权页并返回授权链接、确认码和二维码 Data URL。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scopes": {
+            "type": "string",
+            "description": "可选的空格分隔权限列表（例如 'im:message.send_as_user'），省略时申请完整个人通讯与发消息权限。"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string" },
+          "verification_url": { "type": "string" },
+          "user_code": { "type": ["string", "null"] },
+          "device_code": { "type": ["string", "null"] },
+          "qr_data_url": { "type": ["string", "null"] },
+          "note": { "type": "string" }
+        },
+        "required": ["mode", "verification_url", "note"]
+      }
+    },
+    "feishu_sync_contacts": {
+      "description": "校验飞书连接并按真实活跃时间同步近期联系人、群聊及最新一条消息预览到本地缓存。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "cached_people": { "type": "integer" },
+          "cached_chats": { "type": "integer" },
+          "summary": { "type": "string" }
+        },
+        "required": ["ok", "cached_people", "cached_chats", "summary"]
+      }
+    }
+  }
+}

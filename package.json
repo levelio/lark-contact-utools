@@ -1,0 +1,13 @@
+{
+  "name": "utools-lark-contact-hub",
+  "version": "0.1.0",
+  "description": "uTools plugin for Feishu/Lark contact search, reference copy/paste, and MCP messaging via lark-cli",
+  "type": "commonjs",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "pinyin-pro": "^3.26.0"
+  }
+}

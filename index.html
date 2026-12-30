@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>飞书联系人 · Lark Contact Hub</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Contacts Search View -->
+    <section id="view-contacts" class="view">
+      <header class="topbar">
+        <div class="seg" id="scope-tabs" role="tablist" aria-label="筛选类型">
+          <button type="button" class="seg-btn active" data-scope="all">全部</button>
+          <button type="button" class="seg-btn" data-scope="people">联系人</button>
+          <button type="button" class="seg-btn" data-scope="chats">群聊</button>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="btn-auth-pill" class="status-pill" title="查看飞书授权状态与设置">
+            <span class="dot"></span>
+            <span id="auth-pill-text">检查中…</span>
+          </button>
+          <button type="button" id="btn-sync" class="btn btn-sm" title="同步飞书最近联系人与群组">
+            <span class="sync-icon" aria-hidden="true">↻</span>
+            <span>同步</span>
+          </button>
+          <button type="button" id="btn-open-settings" class="btn btn-sm" title="授权与设置">设置</button>
+        </div>
+      </header>
+
+      <main class="split">
+        <div class="list-pane">
+          <div id="list-banner" class="inline-banner hidden"></div>
+          <div id="candidate-list" class="candidate-list" role="listbox" aria-label="飞书联系人与群组"></div>
+          <div id="list-empty" class="empty-state hidden">
+            <div class="empty-title" id="empty-title">暂无匹配的联系人或群组</div>
+            <div class="empty-desc" id="empty-desc">支持中文姓名、全拼、拼音首字母（如 lxx）或 #群名 搜索</div>
+            <div class="empty-actions" id="empty-actions"></div>
+          </div>
+        </div>
+
+        <aside class="detail-pane" id="detail-pane">
+          <div id="detail-empty" class="detail-empty">
+            <div class="detail-empty-icon">✦</div>
+            <div>选择一个联系人或群聊</div>
+            <div class="muted-xs">复制规范引用后粘贴给任意已接入 uTools MCP 的 AI Agent</div>
+          </div>
+
+          <div id="detail-body" class="detail-body hidden">
+            <div class="detail-header">
+              <div id="detail-avatar" class="avatar-lg"></div>
+              <div class="detail-head-info">
+                <div class="detail-name-row">
+                  <span id="detail-name" class="detail-name"></span>
+                  <span id="detail-kind-tag" class="tag"></span>
+                  <span id="detail-ext-tag" class="tag tag-ext hidden">外部</span>
+                </div>
+                <div id="detail-meta" class="detail-meta"></div>
+              </div>
+            </div>
+
+            <div class="ref-box">
+              <div class="ref-box-head">
+                <span class="muted-xs">将复制的引用内容</span>
+                <span id="ref-format-badge" class="code-badge"></span>
+              </div>
+              <div id="ref-preview" class="ref-preview mono"></div>
+            </div>
+
+            <div class="detail-actions">
+              <button type="button" id="btn-primary-action" class="btn btn-primary btn-grow">
+                粘贴到原窗口
+              </button>
+              <button type="button" id="btn-copy-ref" class="btn">复制引用</button>
+              <button type="button" id="btn-copy-uri" class="btn" title="仅复制 feishu:user/... 或 feishu:chat/... URI">URI</button>
+            </div>
+
+            <div class="preview-section">
+              <div class="preview-head">
+                <span class="sec-title">会话速览</span>
+                <div class="preview-tools">
+                  <button type="button" id="btn-load-members" class="btn-link hidden">查看群成员</button>
+                  <button type="button" id="btn-load-messages" class="btn-link">读取最近消息</button>
+                </div>
+              </div>
+              <div id="detail-last-msg" class="last-msg-card hidden"></div>
+              <div id="detail-transcript" class="transcript-box hidden"></div>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footer-bar">
+        <div id="footer-status" class="footer-left"></div>
+        <div id="footer-hints" class="footer-right"></div>
+      </footer>
+    </section>
+
+    <!-- Settings & Auth View -->
+    <section id="view-settings" class="view hidden">
+      <header class="topbar">
+        <div class="settings-title-wrap">
+          <button type="button" id="btn-back-contacts" class="btn btn-sm">← 返回</button>
+          <span class="settings-heading">飞书通讯 · 授权与设置</span>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="btn-refresh-auth" class="btn btn-sm">刷新状态</button>
+        </div>
+      </header>
+
+      <div class="settings-scroll">
+        <div id="settings-toast" class="inline-banner hidden"></div>
+
+        <!-- Auth Card -->
+        <div class="card">
+          <div class="auth-hero">
+            <div class="auth-hero-top">
+              <div id="set-auth-avatar" class="avatar-md">飞</div>
+              <div class="auth-hero-info">
+                <div class="detail-name-row">
+                  <span id="set-auth-user" class="detail-name">检测中…</span>
+                  <span id="set-auth-badge" class="badge badge-warn">待检测</span>
+                </div>
+                <div id="set-auth-sub" class="muted-xs"></div>
+              </div>
+            </div>
+            <div id="set-missing-scopes" class="scope-warn hidden"></div>
+            <div class="auth-hero-actions">
+              <span id="set-cache-stats" class="muted-xs"></span>
+              <div class="btn-row">
+                <button type="button" id="btn-set-sync" class="btn btn-sm">立即同步</button>
+                <button type="button" id="btn-set-auth" class="btn btn-primary btn-sm">一键授权 / 扫码登录</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="qr-panel" class="qr-panel hidden">
+            <img id="qr-img" class="qr-img hidden" alt="飞书授权二维码" />
+            <div class="qr-info">
+              <div id="qr-note" class="qr-note"></div>
+              <div id="qr-code-row" class="qr-code-row hidden">
+                <span class="muted-xs">确认码：</span>
+                <span id="qr-user-code" class="code-pill mono"></span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-open-auth-url" class="btn btn-sm">在浏览器打开授权页</button>
+                <button type="button" id="btn-copy-auth-url" class="btn btn-sm">复制链接</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Copy & Paste Preferences -->
+        <div class="sec-label">复制与粘贴偏好</div>
+        <div class="card">
+          <div class="set-row">
+            <div>
+              <div class="set-label">回车 / 主按钮动作</div>
+              <div class="muted-xs">选择回车时直接粘贴到原应用，还是仅复制到剪贴板</div>
+            </div>
+            <div class="seg" id="seg-enter-action">
+              <button type="button" class="seg-btn" data-val="paste">粘贴到原窗口</button>
+              <button type="button" class="seg-btn" data-val="copy">仅复制</button>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="set-row set-row-col">
+            <div class="set-row-top">
+              <div>
+                <div class="set-label">引用复制格式</div>
+                <div class="muted-xs">粘贴给 AI Agent 后，Agent 可通过 uTools MCP 直接识别该引用</div>
+              </div>
+              <div class="seg" id="seg-copy-format">
+                <button type="button" class="seg-btn" data-val="markdown">@Markdown</button>
+                <button type="button" class="seg-btn" data-val="uri">纯 URI</button>
+                <button type="button" class="seg-btn" data-val="labeled">名称+URI</button>
+                <button type="button" class="seg-btn" data-val="id">原始 ID</button>
+              </div>
+            </div>
+            <div id="set-format-example" class="format-example mono"></div>
+          </div>
+        </div>
+
+        <!-- Sync & Conversation Settings -->
+        <div class="sec-label">同步与会话设置</div>
+        <div class="card">
+          <div class="set-row">
+            <div>
+              <div class="set-label">同步方式</div>
+              <div class="muted-xs">后台定时更新（每 45 秒静默刷新）或每次搜索实时拉取</div>
+            </div>
+            <div class="seg" id="seg-sync-mode">
+              <button type="button" class="seg-btn" data-val="background">后台更新</button>
+              <button type="button" class="seg-btn" data-val="realtime">实时更新</button>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="set-row">
+            <div>
+              <div class="set-label">过滤免打扰群</div>
+              <div class="muted-xs">同步最近活跃会话时排除已静音的群聊</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-exclude-muted" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="divider"></div>
+          <div class="set-row">
+            <div>
+              <div class="set-label">默认读取消息条数</div>
+              <div class="muted-xs">MCP 工具与会话速览默认拉取的历史消息数量（1–200）</div>
+            </div>
+            <input type="number" id="inp-default-limit" class="input input-num" min="1" max="200" />
+          </div>
+          <div class="divider"></div>
+          <div class="set-row">
+            <div>
+              <div class="set-label">自定义 lark-cli 路径（本机生效）</div>
+              <div class="muted-xs">留空则自动查找 PATH / Homebrew / npm / nvm</div>
+            </div>
+            <input type="text" id="inp-cli-path" class="input input-wide mono" placeholder="自动检测" />
+          </div>
+          <div class="divider"></div>
+          <div class="set-row">
+            <div>
+              <div class="set-label">lark-cli Profile（本机生效）</div>
+              <div class="muted-xs">可选，传递给 lark-cli --profile 参数</div>
+            </div>
+            <input type="text" id="inp-cli-profile" class="input input-mid mono" placeholder="默认配置" />
+          </div>
+        </div>
+
+        <!-- MCP Info -->
+        <div class="sec-label">uTools MCP 服务</div>
+        <div class="card">
+          <div class="mcp-info">
+            <div class="set-label">在「uTools 设置 → AI 设置 → MCP 服务」开启后即可被外部 Agent 调用</div>
+            <div class="muted-xs">
+              已注册 MCP 工具：<span class="mono">feishu_find_contact</span>、<span class="mono">feishu_read_conversation</span>、<span class="mono">feishu_send_message</span>、<span class="mono">feishu_list_chat_members</span>、<span class="mono">feishu_auth_status</span>、<span class="mono">feishu_authorize</span>、<span class="mono">feishu_sync_contacts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
